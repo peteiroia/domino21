@@ -2698,10 +2698,12 @@ function startFrom(cur){
 function maybeStart(cur){return cur.players.length>=(cur.need||4)?startFrom(cur):cur}
 const nameKey=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
 /* Nombres únicos en la mesa: si choca con una CPU, la CPU cambia de nombre; si choca con una persona, no entra */
-function nameClash(d,id,nm){
-  const k=nameKey(nm);let bad=false;
-  d.players.forEach(p=>{if(p.id===id||nameKey(p.name)!==k)return;if(p.cpu)p.name=randomCpuName(d.players.map(q=>q.name).concat(nm));else bad=true});
-  return bad;
+function uniqName(d,id,nm){
+  d.players.forEach(p=>{if(p.cpu&&p.id!==id&&nameKey(p.name)===nameKey(nm))p.name=randomCpuName(d.players.map(q=>q.name).concat(nm))});
+  const taken=new Set(d.players.filter(p=>p.id!==id).map(p=>nameKey(p.name)));
+  if(!taken.has(nameKey(nm)))return nm;
+  for(let i=2;i<99;i++){const t=nm.slice(0,14-String(i).length-1)+' '+i;if(!taken.has(nameKey(t)))return t}
+  return nm;
 }
 function docAction(d,from,a){
   if(!d)return null;
@@ -2711,10 +2713,9 @@ function docAction(d,from,a){
     switch(a.t){
       case 'join':{
         const p=d.players.find(p=>p.id===from);
-        if(p){const nm=cleanName(a.name);if(p.name===nm||nameClash(d,from,nm))return null;p.name=nm;return d}
+        if(p){const nm=uniqName(d,from,cleanName(a.name));if(p.name===nm)return null;p.name=nm;return d}
         if(d.players.length>=need)return null;
-        if(nameClash(d,from,cleanName(a.name)))return null;
-        d.players.push({id:from,name:cleanName(a.name)});return maybeStart(d);
+        d.players.push({id:from,name:uniqName(d,from,cleanName(a.name))});return maybeStart(d);
       }
       case 'leave':if(host){d.status='closed';return d}if(!d.players.some(p=>p.id===from))return null;d.players=d.players.filter(p=>p.id!==from);return d;
       case 'addCpu':{if(!host||d.players.length>=need)return null;d.players.push({id:'cpu'+Date.now(),name:randomCpuName(d.players.map(p=>p.name)),cpu:true});return maybeStart(d)}
@@ -2872,7 +2873,6 @@ function connectToHost(){
   const t0=setTimeout(()=>{if(conn===guestConn&&!conn.open){try{conn.close()}catch(e){}hostMissing()}},10000);
   conn.on('open',()=>{clearTimeout(t0);if(conn!==guestConn)return;everConnected=true;lastHeard=Date.now();netStatus('');conn.send({t:'hello',id:myId,name:myName(),d:guestDoc||savedHost(code)})});
   conn.on('data',m=>{if(conn!==guestConn||!m)return;lastHeard=Date.now();silentHits=0;probeFails=0;
-    if(m.t==='doc'&&m.d&&m.d.status==='lobby'&&Array.isArray(m.d.players)&&!m.d.players.some(p=>p.id===myId)&&m.d.players.some(p=>!p.cpu&&nameKey(p.name)===nameKey(myName()))){failJoin(`Ya hay alguien llamado ${myName()} en esta partida. Cambia tu nombre y vuelve a entrar.`);return}
     if(m.t==='doc'){guestDoc=m.d;guestSlot=m.d.slot||0;store('d21host',JSON.stringify({code,doc:m.d}));onDoc(m.d)}
     else if(m.t==='chat')chatIn(m);
     else if(m.t==='online'&&Array.isArray(m.ids)){onlineIds=m.ids;if(G&&!$('scrGame').hidden)renderGame()}});
@@ -4965,7 +4965,8 @@ async function lockedEdit(fn,docCode=code){
 const AWAY_MS=20000,AUTO_MS=12000;
 let room=null;
 const RT=()=>window.DeporBoard.ROOT+'sala/v2/';
-const present=id=>!!room&&(id===myId?!document.hidden:Date.now()-(room.seen[id]||0)<AWAY_MS);
+const inPlay=()=>!!room&&!!room.doc&&room.doc.status==='playing';
+const present=id=>!!room&&(id===myId?!(document.hidden&&inPlay()):Date.now()-(room.seen[id]||0)<AWAY_MS);
 function leaderId(d=room&&room.doc){
   if(!d||!room)return null;
   const hum=d.players.filter(p=>!p.cpu);
@@ -4984,16 +4985,16 @@ function roomOpen(c){
         return}room.any=false;room.doc=d;room.pend=null;handleDoc(clone(d));lead()},
     onAct:m=>{if(!room||!m||typeof m!=='object')return;room.seen[m.id]=Date.now();if(iLead())applyRemote(m)},
     onHb:m=>{if(!room||!m||typeof m.id!=='string')return;
-      if(m.bye){if(m.id!==myId){room.seen[m.id]=0;if(G&&watching)renderGame();lead()}return}
+      if(m.bye){if(m.id!==myId&&inPlay()){room.seen[m.id]=0;if(G&&watching)renderGame();lead()}return}
       const was=present(m.id);room.seen[m.id]=Date.now();
       room.maxSeen=Math.max(room.maxSeen||0,+m.seq||0);
       if((+m.seq||0)>(room.doc&&room.doc.seq||0)&&Date.now()-(room.refAt||0)>2500){room.refAt=Date.now();B.resub(base+'/doc')}if(!was&&G&&watching)renderGame();lead()}};
   B.sub(base+'/doc',room.onDoc);B.sub(base+'/act',room.onAct);B.sub(base+'/hb',room.onHb);
-  const beat=()=>{if(!room)return;if(document.hidden){lead();return}B.tx(base+'/hb',{id:myId,ts:Date.now(),seq:room.doc&&room.doc.seq||0});
+  const beat=()=>{if(!room)return;if(document.hidden&&inPlay()){lead();return}B.tx(base+'/hb',{id:myId,ts:Date.now(),seq:room.doc&&room.doc.seq||0});
     if(room.pend&&Date.now()-room.pend.at>5000&&!iLead()){room.pend.at=Date.now();B.tx(base+'/act',room.pend.m)}
     lead()};
   room.hbT=setInterval(beat,4000);beat();
-  room.onBye=()=>{if(room)try{B.tx(base+'/hb',{id:myId,ts:Date.now(),bye:true})}catch(e){}};addEventListener('pagehide',room.onBye);
+  room.onBye=()=>{if(room&&inPlay())try{B.tx(base+'/hb',{id:myId,ts:Date.now(),bye:true})}catch(e){}};addEventListener('pagehide',room.onBye);
   room.onWake=()=>{if(document.hidden){room&&room.onBye();return}if(room){room.cool=Math.max(room.cool,Date.now()+5000);B.resub(base+'/doc');beat()}};document.addEventListener('visibilitychange',room.onWake);addEventListener('online',room.onWake);
   B.onReconnect(()=>{if(room&&room.code===c){room.cool=Date.now()+6000;room.any=true;room.seen={};beat()}});
 }
@@ -5014,17 +5015,19 @@ function publish(n){
   boardSync();handleDoc(clone(n));
 }
 const cNameKey=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
-function cNameClash(d,id,nm){
-  const k=cNameKey(nm);let bad=false;
-  d.players.forEach(p=>{if(p.id===id||cNameKey(p.name)!==k)return;if(p.cpu)p.name=randomCpuName(d.players.map(q=>q.name).concat(nm));else bad=true});
-  return bad;
+function cUniqName(d,id,nm){
+  d.players.forEach(p=>{if(p.cpu&&p.id!==id&&cNameKey(p.name)===cNameKey(nm))p.name=randomCpuName(d.players.map(q=>q.name).concat(nm))});
+  const taken=new Set(d.players.filter(p=>p.id!==id).map(p=>cNameKey(p.name)));
+  if(!taken.has(cNameKey(nm)))return nm;
+  for(let i=2;i<99;i++){const t=nm.slice(0,14-String(i).length-1)+' '+i;if(!taken.has(cNameKey(t)))return t}
+  return nm;
 }
 function applyRemote(m){
   const d=room.doc;if(!d)return;const a=m.a||{};const id=String(m.id||'').slice(0,40);if(!id)return;
   if(a.t==='join'){
     if(d.status!=='lobby'||d.players.some(p=>p.id===id))return;
     if(d.players.length>=(d.need||4))return;
-    const n=clone(d);if(cNameClash(n,id,cleanName(m.name)))return;n.players.push({id,name:cleanName(m.name)});publish(maybeStart(n));return;
+    const n=clone(d);n.players.push({id,name:cUniqName(n,id,cleanName(m.name))});publish(maybeStart(n));return;
   }
   if(a.t==='rematch'){if(d.status==='playing'&&d.champ!=null)publish({...newGame(d.game,d.players,d.host),status:'playing',code:d.code,created:d.created,need:d.need,seq:(d.seq||0)+1});return}
   if(d.status!=='playing'||a.t==='resolve')return;
@@ -5173,8 +5176,7 @@ async function joinTable(c){
       if(cur.players.some(p=>p.id===myId))return null;
       if(cur.status!=='lobby')return null;
       if(cur.players.length>=(cur.need||4)){msg='Esa mesa ya está completa.';return null}
-      if(cNameClash(cur,myId,myName())){msg=`Ya hay alguien llamado ${myName()} en esa mesa. Cambia tu nombre y vuelve a entrar.`;return null}
-      cur.players.push({id:myId,name:myName()});return maybeStart(cur);
+      cur.players.push({id:myId,name:cUniqName(cur,myId,myName())});return maybeStart(cur);
     },c);
   }catch(e){msg='No se pudo entrar: '+permMsg(e)}
   if(msg){$('menuErr').textContent=msg;return}
@@ -5190,7 +5192,6 @@ function enterTable(c){
     const tryJoin=()=>{if(room!==r)return;const d=r.doc;
       if(d&&d.players.some(p=>p.id===myId)){if(MODE!=='online'){r.entering=false;onEntered(c,d.host===myId?'host':'guest');handleDoc(clone(d))}$('menuErr').textContent='';return}
       if(d&&d.status==='lobby'&&d.players.length>=(d.need||4)){roomClose();$('menuErr').textContent='Esa mesa ya está completa.';return}
-      if(d&&d.status==='lobby'&&d.players.some(p=>!p.cpu&&p.id!==myId&&cNameKey(p.name)===cNameKey(myName()))){roomClose();$('menuErr').textContent=`Ya hay alguien llamado ${myName()} en esa mesa. Cambia tu nombre y vuelve a entrar.`;$('nameIn').focus();return}
       if(d&&d.status==='playing'){r.entering=false;onEntered(c,'guest');handleDoc(clone(d));$('menuErr').textContent='';return}
       if(d)roomSend({t:'join'});
       if(Date.now()-r.t0>15000&&!d){roomClose();$('menuErr').textContent='No hay ninguna mesa abierta con ese código.';if(load('bdlast')===c){store('bdlast',null);resumeCode=null;renderOnlineBox()}return}
