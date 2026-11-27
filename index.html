@@ -2696,6 +2696,13 @@ function startFrom(cur){
   return enc({...g,code:cur.code,created:cur.created,need:cur.need||cur.players.length});
 }
 function maybeStart(cur){return cur.players.length>=(cur.need||4)?startFrom(cur):cur}
+const nameKey=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+/* Nombres únicos en la mesa: si choca con una CPU, la CPU cambia de nombre; si choca con una persona, no entra */
+function nameClash(d,id,nm){
+  const k=nameKey(nm);let bad=false;
+  d.players.forEach(p=>{if(p.id===id||nameKey(p.name)!==k)return;if(p.cpu)p.name=randomCpuName(d.players.map(q=>q.name).concat(nm));else bad=true});
+  return bad;
+}
 function docAction(d,from,a){
   if(!d)return null;
   const host=from===d.host;
@@ -2704,8 +2711,9 @@ function docAction(d,from,a){
     switch(a.t){
       case 'join':{
         const p=d.players.find(p=>p.id===from);
-        if(p){const nm=cleanName(a.name);if(p.name===nm)return null;p.name=nm;return d}
+        if(p){const nm=cleanName(a.name);if(p.name===nm||nameClash(d,from,nm))return null;p.name=nm;return d}
         if(d.players.length>=need)return null;
+        if(nameClash(d,from,cleanName(a.name)))return null;
         d.players.push({id:from,name:cleanName(a.name)});return maybeStart(d);
       }
       case 'leave':if(host){d.status='closed';return d}if(!d.players.some(p=>p.id===from))return null;d.players=d.players.filter(p=>p.id!==from);return d;
@@ -2758,6 +2766,8 @@ function hostOpen(c,doc,fresh){
 }
 function hostMsg(conn,m){
   if(!m||typeof m!=='object')return;
+  if(m.t==='bye'){conn._away=true;hostOnlineBroadcast();return}
+  if(conn._away){conn._away=false;setTimeout(hostOnlineBroadcast,0)}
   if(m.t==='ping'){try{conn.send({t:'pong'})}catch(e){}return}
   if(m.t==='hostq'){try{conn.send({t:'hosta',id:myId,seq:hostDoc.seq||0})}catch(e){}
     const iWin=(hostDoc.seq||0)>(m.seq||0)||((hostDoc.seq||0)===(m.seq||0)&&myId<m.id);
@@ -2793,7 +2803,7 @@ function netBadge(){
 setInterval(()=>{if(MODE==='online'&&G&&!$('scrGame').hidden){const el=document.querySelector('#tinfo .nb');const want=netBadge();if(el&&!want.includes(el.className.split(' ')[1]))renderGame()}},2000);
 function hostOnlineBroadcast(){
   if(netRole!=='host'||!hostDoc)return;
-  const ids=[myId,...new Set([...hostConns].filter(([c])=>c.open).map(([,id])=>id))];
+  const ids=[myId,...new Set([...hostConns].filter(([c])=>c.open&&!c._away).map(([,id])=>id))];
   const msg={t:'online',ids};
   for(const c of hostConns.keys()){try{c.open&&c.send(msg)}catch(e){}}
   onlineIds=ids;if(G&&!$('scrGame').hidden)renderGame();
@@ -2862,6 +2872,7 @@ function connectToHost(){
   const t0=setTimeout(()=>{if(conn===guestConn&&!conn.open){try{conn.close()}catch(e){}hostMissing()}},10000);
   conn.on('open',()=>{clearTimeout(t0);if(conn!==guestConn)return;everConnected=true;lastHeard=Date.now();netStatus('');conn.send({t:'hello',id:myId,name:myName(),d:guestDoc||savedHost(code)})});
   conn.on('data',m=>{if(conn!==guestConn||!m)return;lastHeard=Date.now();silentHits=0;probeFails=0;
+    if(m.t==='doc'&&m.d&&m.d.status==='lobby'&&Array.isArray(m.d.players)&&!m.d.players.some(p=>p.id===myId)&&m.d.players.some(p=>!p.cpu&&nameKey(p.name)===nameKey(myName()))){failJoin(`Ya hay alguien llamado ${myName()} en esta partida. Cambia tu nombre y vuelve a entrar.`);return}
     if(m.t==='doc'){guestDoc=m.d;guestSlot=m.d.slot||0;store('d21host',JSON.stringify({code,doc:m.d}));onDoc(m.d)}
     else if(m.t==='chat')chatIn(m);
     else if(m.t==='online'&&Array.isArray(m.ids)){onlineIds=m.ids;if(G&&!$('scrGame').hidden)renderGame()}});
@@ -3004,8 +3015,12 @@ function leaveNet(keepMode){
   netRole=null;LOBBY=null;code=null;netStatus('');
   if(!keepMode&&MODE==='online'){MODE=null;G=null}
 }
+function sayBye(){try{if(netRole==='guest'&&guestConn&&guestConn.open)guestConn.send({t:'bye'})}catch(e){}}
+addEventListener('pagehide',sayBye);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden||!netRole)return;
+  if(document.hidden){sayBye();return}
+  if(!netRole)return;
+  if(netRole==='guest'&&guestConn&&guestConn.open)try{guestConn.send({t:'ping'})}catch(e){}
   if(!peer||peer.destroyed){if(netRole==='host')guestJoin(code,true,true);else guestJoin(code,true);return}
   if(peer.disconnected){try{peer.reconnect()}catch(e){}}
   if(netRole==='guest'&&(!guestConn||!guestConn.open))scheduleRetry(50);
@@ -3674,7 +3689,7 @@ const sortHand=h=>h.slice().sort((a,b)=>SUITS.indexOf(S(a))-SUITS.indexOf(S(b))|
 
 const GAMES={
   chinchon:{name:'Chinchón',min:2,max:4,teams:false,blurb:'Liga tríos y escaleras. Cierra con seis ligadas y una suelta; quien llegue a 101, fuera.'},
-  cabron:{name:'Tute cabrón',min:2,max:5,teams:false,blurb:'Cada uno a lo suyo. Ganan la ronda quien más y quien menos puntos hace; los del medio se llevan letra. Quien complete CABRÓN, pierde.'},
+  cabron:{name:'Tute cabrón',min:2,max:5,teams:false,blurb:'Cada uno a lo suyo y sin triunfo hasta el primer cante en mesa. Ganan la ronda quien más y quien menos puntos hace; los del medio se llevan letra. Quien complete CABRÓN, pierde.'},
   tute:{name:'Tute',min:2,max:4,teams:true,blurb:'Bazas con arrastre, cantes de 20 y 40 y las diez de últimas. Cada juego, un punto: a 8.'},
   brisca:{name:'Brisca',min:2,max:4,teams:true,blurb:'Bazas con triunfo y sin obligación de asistir. Más de 60 gana el juego. Cada juego, un punto: a 8.'},
   poker:{name:"Texas Hold'em",min:2,max:6,teams:false,blurb:'Póker con baraja francesa: dos cartas tuyas y cinco en la mesa. Ciegas que suben; gana quien se queda con todas las fichas.'},
@@ -3718,10 +3733,10 @@ function trickDeal(g){
     while(deck.length){last=deck.pop();g.hands[i].push(last);i=nextOf(g,i)}
     g.deck=[];g.vira=last;
   }
-  g.trump=S(g.vira);
+  g.trump=g.game==='cabron'?null:S(g.vira);g.trumpBy=-1;
   g.arrastre=isTuteG(g)&&g.deck.length===0;
   g.turn=lead;g.leader=lead;
-  g.log=`Ronda ${g.round}. Triunfa ${SUIT_NAME[g.trump]}.`;
+  g.log=g.trump?`Ronda ${g.round}. Triunfa ${SUIT_NAME[g.trump]}.`:`Ronda ${g.round}. Sin triunfo: lo marca el primer cante de 40.`;
 }
 function trickLegal(g,who){
   const h=g.hands[who];
@@ -3742,12 +3757,12 @@ function trickLegal(g,who){
   return h.slice();
 }
 function singable(g,who){
-  if(!isTuteG(g)||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return [];
+  if(!isTuteG(g)||g.game==='cabron'||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return [];
   const h=g.hands[who];
   return SUITS.filter(s=>!g.sung[s]&&h.includes(s+'12')&&h.includes(s+'11')).sort((a,b)=>(b===g.trump)-(a===g.trump));
 }
 function canTute(g,who){
-  if(!isTuteG(g)||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return null;
+  if(!isTuteG(g)||g.game==='cabron'||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return null;
   const h=g.hands[who];
   if(h.filter(c=>R(c)===12).length===4)return 'reyes';
   if(h.filter(c=>R(c)===11).length===4)return 'caballos';
@@ -3780,6 +3795,7 @@ function trickResolve(g){
   const w=g.trickWin,n=g.players.length,t=teamOf(g,w);
   const p=g.trick.reduce((s,x)=>s+pts(x.c),0);
   g.pts[t]+=p;g.taken[t]+=g.trick.length;
+  const mesa=g.game==='cabron'?cabMesa(g,w):'';
   g.lastTrick={cards:g.trick,w};g.trick=[];g.trickDone=false;g.trickWin=-1;
   if(g.deck.length)for(let k=0;k<n;k++){const q=(w+k)%n;if(g.deck.length)g.hands[q].push(g.deck.pop())}
   if(isTuteG(g)&&!g.deck.length)g.arrastre=true;
@@ -3788,7 +3804,7 @@ function trickResolve(g){
     trickEnd(g,null,null);return true;
   }
   g.turn=w;g.leader=w;g.canSing=isTuteG(g)?w:-1;
-  g.log=`${g.players[w].name} gana la baza${p?` (${p} puntos)`:''} y sale.`;
+  g.log=mesa?`${g.players[w].name} gana la baza${p?` (${p} puntos)`:''}${mesa} Sale.`:`${g.players[w].name} gana la baza${p?` (${p} puntos)`:''} y sale.`;
   return true;
 }
 function trickEnd(g,forced,why){
@@ -3830,6 +3846,21 @@ function cabronEnd(g,forced,why){
     g.champ=cand.sort((a,b)=>P[b]-P[a])[0];
   }
   g.log=g.summary.title+'.';
+}
+/* Cabrón: se canta en mesa. Si en una baza caen Rey y Caballo del mismo palo, canta quien la gana.
+   El primer cante vale 40 y ese palo pasa a ser el triunfo; los siguientes, 20. */
+function cabMesa(g,w){
+  const cs=g.trick.map(t=>t.c),wc=trickBest(g).c;
+  const ss=SUITS.filter(s=>!g.sung[s]&&cs.includes(s+'12')&&cs.includes(s+'11')).sort((a,b)=>(b===S(wc))-(a===S(wc)));
+  const out=[];
+  for(const s of ss){
+    const v=g.trump?20:40;
+    if(!g.trump){g.trump=s;g.trumpBy=w}
+    g.pts[w]+=v;g.sung[s]=true;g.cantes.push({p:w,s,v});out.push(`${v} en ${SUIT_NAME[s]}`);
+  }
+  if(!out.length)return '';
+  g.last={p:w,cante:ss[0]};
+  return ` y canta las ${out.join(' y las ')}${ss.includes(g.trump)&&g.cantes.length===out.length?`: ¡ahora triunfan ${SUIT_NAME[g.trump]}!`:'.'}`;
 }
 /* La máquina canta en el cabrón solo si le interesa ir a por la mayor puntuación */
 function cabWantSing(g,who){
@@ -4049,8 +4080,9 @@ function trickCpu(g){
   if(legal.length===1)return {t:'play',c:legal[0]};
   const n=g.players.length,myT=teamOf(g,who);
   const viraHidden=g.deck.length>0;            // la vira (deck[0]) está boca arriba: se conoce
+  const cab=g.game==='cabron';                 // en el cabrón no hay vira: todo el mazo es oculto
   const pool=[];for(let i=0;i<n;i++)if(i!==who)pool.push(...g.hands[i]);
-  const deckRest=viraHidden?g.deck.slice(1):[];
+  const deckRest=viraHidden?(cab?g.deck.slice():g.deck.slice(1)):[];
   pool.push(...deckRest);
   const budget=isTuteG(g)?900:700,samples=Math.max(12,Math.min(60,Math.floor(budget/legal.length)));
   const score=Object.fromEntries(legal.map(c=>[c,0]));
@@ -4058,7 +4090,7 @@ function trickCpu(g){
     const sh=shuffle(pool.slice());let k=0;
     const base=clone(g);base.sim=true;
     for(let i=0;i<n;i++)if(i!==who){base.hands[i]=sh.slice(k,k+g.hands[i].length);k+=g.hands[i].length}
-    if(viraHidden)base.deck=[g.deck[0],...sh.slice(k)];
+    if(viraHidden)base.deck=cab?sh.slice(k):[g.deck[0],...sh.slice(k)];
     for(const c of legal){
       const x=clone(base);
       trickAct(x,who,{t:'play',c});
@@ -4471,8 +4503,9 @@ const RULES={
     <p>Hay que ligar <b>tríos o cuatros</b> del mismo número, o <b>escaleras</b> de tres o más del mismo palo (el 7 enlaza con la sota). Las cartas ligadas salen subrayadas en dorado.</p>
     <p>Puedes <b>cerrar</b> al tirar cuando tienes <b>6 cartas ligadas y solo una suelta</b>. Cada uno suma sus cartas sueltas (figuras valen 10). Cerrar con todo ligado resta <b>10</b>. Quien llegue a <b>101</b> queda eliminado; el último en pie gana. Una escalera de 7 del mismo palo es <b>chinchón</b> y gana la partida de golpe.</p>`,
   cabron:`<p>Tute <b>cada uno por su cuenta</b>, de 2 a 5 jugadores. Baraja de 40: orden <b>As, 3, Rey, Caballo, Sota, 7, 6, 5, 4, 2</b>. Valen As 11, 3 10, Rey 4, Caballo 3 y Sota 2, y la última baza da <b>10 de últimas</b>.</p>
-    <p>A <b>3</b> se quita el 2 de oros; a <b>3, 4 y 5</b> se reparte todo (13, 10 y 8 cartas) y la última carta marca el triunfo. A <b>2</b> se dan 8 y se roba tras cada baza.</p>
-    <p>Hay <b>arrastre</b>: hay que asistir al palo y <b>montar</b> si puedes; si no tienes palo, <b>fallar</b> con triunfo y montar el triunfo si ya lo hay. Al ganar una baza puedes <b>cantar</b> Rey y Caballo del mismo palo: <b>20</b>, o <b>las 40</b> en el triunfo. Con los cuatro reyes o los cuatro caballos cantas <b>tute</b> y te salvas al momento.</p>
+    <p>A <b>3</b> se quita el 2 de oros; a <b>3, 4 y 5</b> se reparte todo (13, 10 y 8 cartas). A <b>2</b> se dan 8 y se roba tras cada baza.</p>
+    <p><b>Al empezar no hay triunfo.</b> Se canta <b>en mesa</b>, no con la mano: si en una baza caen el <b>Rey y el Caballo</b> del mismo palo, quien gana la baza canta. <b>El primer cante vale 40 y ese palo pasa a ser el triunfo</b>; los siguientes cantes valen 20.</p>
+    <p>Hay <b>arrastre</b>: hay que asistir al palo y <b>montar</b> si puedes; si no tienes palo y ya hay triunfo, <b>fallar</b> con triunfo y montar el triunfo si ya lo hay.</p>
     <p>Al final de cada ronda <b>se salvan quien más puntos hace y quien menos</b>. <b>Los del medio se llevan una letra</b> de C-A-B-R-Ó-N. A dos jugadores, se lleva la letra quien hace menos. <b>Quien complete CABRÓN, pierde</b>, y gana quien menos letras tenga.</p>`,
   tute:`<p>Baraja de 40. Orden de fuerza: <b>As, 3, Rey, Caballo, Sota, 7, 6, 5, 4, 2</b>. Valen As 11, 3 10, Rey 4, Caballo 3 y Sota 2; la última baza da <b>10 de últimas</b>.</p>
     <p>A <b>2 jugadores</b> se dan 8 cartas y se roba tras cada baza; cuando se acaba el mazo hay <b>arrastre</b>. A <b>3</b> se quita el 2 de oros y se reparte todo; a <b>4</b> se juega por parejas (enfrente) con todo repartido. La última carta repartida marca el triunfo.</p>
@@ -4638,8 +4671,8 @@ function feltHTML(animate){
   if(G.game==='poker')return pokerFelt(animate);
   const flyAttr=(p,c)=>{if(!animate||!G.last||G.last.c!==c||G.last.p!==p)return {cls:'',st:''};const [x,y]=FLY[seatPos(p)];return {cls:'fly',st:`--fx:${x};--fy:${y}`}};
   if(isTrick(G)){
-    const deck=G.deck.length?`<div class="stack"><div class="deckbox">${cardHTML(G.vira)}${backHTML()}<span class="cnt">${G.deck.length}</span></div></div>`:'';
-    const chips=`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span>${!G.deck.length?`<span class="trump" style="padding-right:5px">Triunfo ${cardHTML(G.vira,{attrs:'style="--cw:20px;border-radius:3px"'})}</span>`:''}${G.arrastre&&isTuteG(G)?'<span class="chip">Arrastre</span>':''}`;
+    const deck=G.deck.length?`<div class="stack"><div class="deckbox">${G.game==='cabron'?'':cardHTML(G.vira)}${backHTML()}<span class="cnt">${G.deck.length}</span></div></div>`:'';
+    const chips=G.game==='cabron'?(G.trump?`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span><span class="chip">Lo cantó ${label(G.trumpBy)}</span>`:'<span class="trump">Sin triunfo</span><span class="chip">El primer cante de 40 lo marca</span>')+(G.cantes.length>1?`<span class="chip">Cantes: ${G.cantes.length}</span>`:'')+(G.arrastre?'<span class="chip">Arrastre</span>':''):`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span>${!G.deck.length?`<span class="trump" style="padding-right:5px">Triunfo ${cardHTML(G.vira,{attrs:'style="--cw:20px;border-radius:3px"'})}</span>`:''}${G.arrastre&&isTuteG(G)?'<span class="chip">Arrastre</span>':''}`;
     let slots='';
     if(G.trick.length)slots=G.trick.map(t=>{const f=flyAttr(t.p,t.c);return `<div class="tslot ${G.trickDone&&t.p===G.trickWin?'win':''}">${cardHTML(t.c,{cls:f.cls,attrs:`style="${f.st}"`})}<span>${label(t.p)}</span></div>`}).join('');
     else if(G.phase==='play')slots=`<p class="hint">${G.turn===me?'Sales tú. Elige una carta.':`Sale ${label(G.turn)}.`}</p>`;
@@ -4919,7 +4952,7 @@ async function lockedEdit(fn,docCode=code){
 const AWAY_MS=20000,AUTO_MS=12000;
 let room=null;
 const RT=()=>window.DeporBoard.ROOT+'sala/v2/';
-const present=id=>!!room&&(id===myId||Date.now()-(room.seen[id]||0)<AWAY_MS);
+const present=id=>!!room&&(id===myId?!document.hidden:Date.now()-(room.seen[id]||0)<AWAY_MS);
 function leaderId(d=room&&room.doc){
   if(!d||!room)return null;
   const hum=d.players.filter(p=>!p.cpu);
@@ -4937,21 +4970,24 @@ function roomOpen(c){
         if((d.seq||0)<(room.doc.seq||0)&&iLead()&&Date.now()-(room.fixAt||0)>1500){room.fixAt=Date.now();B.retain(base+'/doc',room.doc)}
         return}room.any=false;room.doc=d;room.pend=null;handleDoc(clone(d));lead()},
     onAct:m=>{if(!room||!m||typeof m!=='object')return;room.seen[m.id]=Date.now();if(iLead())applyRemote(m)},
-    onHb:m=>{if(!room||!m||typeof m.id!=='string')return;const was=present(m.id);room.seen[m.id]=Date.now();
+    onHb:m=>{if(!room||!m||typeof m.id!=='string')return;
+      if(m.bye){if(m.id!==myId){room.seen[m.id]=0;if(G&&watching)renderGame();lead()}return}
+      const was=present(m.id);room.seen[m.id]=Date.now();
       room.maxSeen=Math.max(room.maxSeen||0,+m.seq||0);
       if((+m.seq||0)>(room.doc&&room.doc.seq||0)&&Date.now()-(room.refAt||0)>2500){room.refAt=Date.now();B.resub(base+'/doc')}if(!was&&G&&watching)renderGame();lead()}};
   B.sub(base+'/doc',room.onDoc);B.sub(base+'/act',room.onAct);B.sub(base+'/hb',room.onHb);
-  const beat=()=>{if(!room)return;B.tx(base+'/hb',{id:myId,ts:Date.now(),seq:room.doc&&room.doc.seq||0});
+  const beat=()=>{if(!room)return;if(document.hidden){lead();return}B.tx(base+'/hb',{id:myId,ts:Date.now(),seq:room.doc&&room.doc.seq||0});
     if(room.pend&&Date.now()-room.pend.at>5000&&!iLead()){room.pend.at=Date.now();B.tx(base+'/act',room.pend.m)}
     lead()};
   room.hbT=setInterval(beat,4000);beat();
-  room.onWake=()=>{if(!document.hidden&&room){room.cool=Math.max(room.cool,Date.now()+5000);B.resub(base+'/doc');beat()}};document.addEventListener('visibilitychange',room.onWake);addEventListener('online',room.onWake);
+  room.onBye=()=>{if(room)try{B.tx(base+'/hb',{id:myId,ts:Date.now(),bye:true})}catch(e){}};addEventListener('pagehide',room.onBye);
+  room.onWake=()=>{if(document.hidden){room&&room.onBye();return}if(room){room.cool=Math.max(room.cool,Date.now()+5000);B.resub(base+'/doc');beat()}};document.addEventListener('visibilitychange',room.onWake);addEventListener('online',room.onWake);
   B.onReconnect(()=>{if(room&&room.code===c){room.cool=Date.now()+6000;room.any=true;room.seen={};beat()}});
 }
 window.__cdbg=()=>room&&{seq:room.doc&&room.doc.seq,lead:iLead(),leader:leaderId(),ready:window.DeporBoard.ready,me:myId,seen:Object.keys(room.seen).length,Gseq:G&&G.seq,max:room.maxSeen,ref:room.refAt?Date.now()-room.refAt:-1,any:room.any};
 function roomClose(){
   if(!room)return;const B=window.DeporBoard,base=RT()+room.code;
-  clearInterval(room.hbT);document.removeEventListener('visibilitychange',room.onWake);removeEventListener('online',room.onWake);B.unsub(base+'/doc',room.onDoc);B.unsub(base+'/act',room.onAct);B.unsub(base+'/hb',room.onHb);room=null;
+  clearInterval(room.hbT);removeEventListener('pagehide',room.onBye);document.removeEventListener('visibilitychange',room.onWake);removeEventListener('online',room.onWake);B.unsub(base+'/doc',room.onDoc);B.unsub(base+'/act',room.onAct);B.unsub(base+'/hb',room.onHb);room=null;
 }
 function roomSend(a){
   if(!room)return;const m={id:myId,name:myName(),a};
@@ -4964,12 +5000,18 @@ function publish(n){
   room.doc=clone(n);window.DeporBoard.retain(RT()+room.code+'/doc',room.doc);
   boardSync();handleDoc(clone(n));
 }
+const cNameKey=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+function cNameClash(d,id,nm){
+  const k=cNameKey(nm);let bad=false;
+  d.players.forEach(p=>{if(p.id===id||cNameKey(p.name)!==k)return;if(p.cpu)p.name=randomCpuName(d.players.map(q=>q.name).concat(nm));else bad=true});
+  return bad;
+}
 function applyRemote(m){
   const d=room.doc;if(!d)return;const a=m.a||{};const id=String(m.id||'').slice(0,40);if(!id)return;
   if(a.t==='join'){
     if(d.status!=='lobby'||d.players.some(p=>p.id===id))return;
     if(d.players.length>=(d.need||4))return;
-    const n=clone(d);n.players.push({id,name:cleanName(m.name)});publish(maybeStart(n));return;
+    const n=clone(d);if(cNameClash(n,id,cleanName(m.name)))return;n.players.push({id,name:cleanName(m.name)});publish(maybeStart(n));return;
   }
   if(a.t==='rematch'){if(d.status==='playing'&&d.champ!=null)publish({...newGame(d.game,d.players,d.host),status:'playing',code:d.code,created:d.created,need:d.need,seq:(d.seq||0)+1});return}
   if(d.status!=='playing'||a.t==='resolve')return;
@@ -5118,6 +5160,7 @@ async function joinTable(c){
       if(cur.players.some(p=>p.id===myId))return null;
       if(cur.status!=='lobby')return null;
       if(cur.players.length>=(cur.need||4)){msg='Esa mesa ya está completa.';return null}
+      if(cNameClash(cur,myId,myName())){msg=`Ya hay alguien llamado ${myName()} en esa mesa. Cambia tu nombre y vuelve a entrar.`;return null}
       cur.players.push({id:myId,name:myName()});return maybeStart(cur);
     },c);
   }catch(e){msg='No se pudo entrar: '+permMsg(e)}
@@ -5134,6 +5177,7 @@ function enterTable(c){
     const tryJoin=()=>{if(room!==r)return;const d=r.doc;
       if(d&&d.players.some(p=>p.id===myId)){if(MODE!=='online'){r.entering=false;onEntered(c,d.host===myId?'host':'guest');handleDoc(clone(d))}$('menuErr').textContent='';return}
       if(d&&d.status==='lobby'&&d.players.length>=(d.need||4)){roomClose();$('menuErr').textContent='Esa mesa ya está completa.';return}
+      if(d&&d.status==='lobby'&&d.players.some(p=>!p.cpu&&p.id!==myId&&cNameKey(p.name)===cNameKey(myName()))){roomClose();$('menuErr').textContent=`Ya hay alguien llamado ${myName()} en esa mesa. Cambia tu nombre y vuelve a entrar.`;$('nameIn').focus();return}
       if(d&&d.status==='playing'){r.entering=false;onEntered(c,'guest');handleDoc(clone(d));$('menuErr').textContent='';return}
       if(d)roomSend({t:'join'});
       if(Date.now()-r.t0>15000&&!d){roomClose();$('menuErr').textContent='No hay ninguna mesa abierta con ese código.';if(load('bdlast')===c){store('bdlast',null);resumeCode=null;renderOnlineBox()}return}
