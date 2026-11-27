@@ -3558,6 +3558,28 @@ button.pile.go .back,button.pile.go .card{box-shadow:0 0 0 3px var(--brass),0 0 
 @media (min-width:900px) and (min-height:600px){.wrap#appC{--tc:clamp(60px,min(9vw,10vh),104px);--ch:clamp(70px,min(10vw,12.5vh),118px)}}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:31}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Tute cabrón: letras y la pantalla del que pierde */
+.cabl{display:inline-flex;gap:1px;margin-left:6px;vertical-align:middle}
+.cabl i{font-style:normal;font:800 9px var(--display,sans-serif);width:11px;height:14px;line-height:14px;text-align:center;border-radius:3px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.35)}
+.cabl i.on{background:#ff4d6d;color:#fff;box-shadow:0 0 6px rgba(255,77,109,.7)}
+.champ.cab{overflow:hidden;background:radial-gradient(circle at 50% 30%,#5b1aa8,#1a0838 70%)!important;border-color:#ff4d6d!important}
+.cabrays{position:absolute;inset:-60%;background:repeating-conic-gradient(from 0deg,#ff3d7f 0 10deg,#ffe14d 10deg 20deg,#3dff9e 20deg 30deg,#4dc3ff 30deg 40deg,#b84dff 40deg 50deg);opacity:.28;animation:cabspin 3s linear infinite;z-index:0;pointer-events:none}
+.champ.cab > *:not(.cabrays){position:relative;z-index:1}
+@keyframes cabspin{to{transform:rotate(360deg)}}
+.goat{width:clamp(90px,24vmin,150px);margin:0 auto;animation:goatin 1.1s cubic-bezier(.2,1.6,.4,1) both,goatwob .5s ease-in-out 1.1s infinite alternate;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}
+.goat svg{display:block;width:100%;height:auto}
+@keyframes goatin{from{transform:scale(0) rotate(-540deg)}to{transform:none}}
+@keyframes goatwob{from{transform:rotate(-12deg) scale(1)}to{transform:rotate(12deg) scale(1.08)}}
+.cabtitle{display:flex;justify-content:center;gap:2px;margin:4px 0 0;font:900 clamp(38px,11vw,78px)/1 var(--display,sans-serif);letter-spacing:.02em}
+.cabtitle span{display:inline-block;animation:cabjump .6s cubic-bezier(.3,1.8,.5,1) calc(var(--i)*.09s) both,cabhue 1.2s linear calc(var(--i)*.1s) infinite;-webkit-text-stroke:2px #120c2e}
+@keyframes cabjump{from{transform:translateY(-120vh) rotate(-60deg)}to{transform:none}}
+@keyframes cabhue{0%{color:#ff3d7f}20%{color:#ffe14d}40%{color:#3dff9e}60%{color:#4dc3ff}80%{color:#b84dff}100%{color:#ff3d7f}}
+.cabname{margin:6px 0 0;font:800 clamp(20px,5.5vw,30px) var(--display,sans-serif);color:#fff;animation:cabblink .35s steps(2) 6}
+@keyframes cabblink{50%{opacity:.15}}
+.cabwin{margin:6px 0 0;color:#e9dcff}
+.cabshake{animation:cabshake .12s linear 10}
+@keyframes cabshake{0%{transform:translate(0,0)}25%{transform:translate(-8px,5px) rotate(-1deg)}50%{transform:translate(7px,-6px) rotate(1deg)}75%{transform:translate(-6px,-4px)}100%{transform:translate(0,0)}}
 </style>
 
 <!-- MENÚ PRINCIPAL -->
@@ -3652,12 +3674,13 @@ const sortHand=h=>h.slice().sort((a,b)=>SUITS.indexOf(S(a))-SUITS.indexOf(S(b))|
 
 const GAMES={
   chinchon:{name:'Chinchón',min:2,max:4,teams:false,blurb:'Liga tríos y escaleras. Cierra con seis ligadas y una suelta; quien llegue a 101, fuera.'},
+  cabron:{name:'Tute cabrón',min:2,max:5,teams:false,blurb:'Cada uno a lo suyo. Ganan la ronda quien más y quien menos puntos hace; los del medio se llevan letra. Quien complete CABRÓN, pierde.'},
   tute:{name:'Tute',min:2,max:4,teams:true,blurb:'Bazas con arrastre, cantes de 20 y 40 y las diez de últimas. Cada juego, un punto: a 8.'},
   brisca:{name:'Brisca',min:2,max:4,teams:true,blurb:'Bazas con triunfo y sin obligación de asistir. Más de 60 gana el juego. Cada juego, un punto: a 8.'},
   poker:{name:"Texas Hold'em",min:2,max:6,teams:false,blurb:'Póker con baraja francesa: dos cartas tuyas y cinco en la mesa. Ciegas que suben; gana quien se queda con todas las fichas.'},
   escoba:{name:'Escoba',min:2,max:4,teams:false,blurb:'Suma 15 con la mesa para llevarte cartas. Escobas, oros, sietes y el siete de oros. A 21.'}
 };
-const TARGET={brisca:8,tute:8,escoba:21,chinchon:101};
+const TARGET={cabron:6,brisca:8,tute:8,escoba:21,chinchon:101};
 
 const isTeams=g=>GAMES[g.game].teams&&g.players.length===4;
 const teamOf=(g,i)=>isTeams(g)?i%2:i;
@@ -3671,6 +3694,10 @@ function newGame(game,players,host){
   return g;
 }
 const isTeamsFor=(game,n)=>GAMES[game].teams&&n===4;
+const isTuteG=g=>g.game==='tute'||g.game==='cabron';
+const isTrick=g=>g.game==='brisca'||isTuteG(g);
+const CABRON='CABRÓN';
+const letters=n=>CABRON.slice(0,Math.min(n,6));
 
 /* ---------- Bazas: brisca y tute ---------- */
 function beats(a,b,tr){if(S(a)===S(b))return POW[R(a)]>POW[R(b)];return S(a)===tr}
@@ -3692,7 +3719,7 @@ function trickDeal(g){
     g.deck=[];g.vira=last;
   }
   g.trump=S(g.vira);
-  g.arrastre=g.game==='tute'&&g.deck.length===0;
+  g.arrastre=isTuteG(g)&&g.deck.length===0;
   g.turn=lead;g.leader=lead;
   g.log=`Ronda ${g.round}. Triunfa ${SUIT_NAME[g.trump]}.`;
 }
@@ -3715,12 +3742,12 @@ function trickLegal(g,who){
   return h.slice();
 }
 function singable(g,who){
-  if(g.game!=='tute'||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return [];
+  if(!isTuteG(g)||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return [];
   const h=g.hands[who];
   return SUITS.filter(s=>!g.sung[s]&&h.includes(s+'12')&&h.includes(s+'11')).sort((a,b)=>(b===g.trump)-(a===g.trump));
 }
 function canTute(g,who){
-  if(g.game!=='tute'||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return null;
+  if(!isTuteG(g)||g.canSing!==who||g.turn!==who||g.trick.length||g.phase!=='play')return null;
   const h=g.hands[who];
   if(h.filter(c=>R(c)===12).length===4)return 'reyes';
   if(h.filter(c=>R(c)===11).length===4)return 'caballos';
@@ -3755,16 +3782,17 @@ function trickResolve(g){
   g.pts[t]+=p;g.taken[t]+=g.trick.length;
   g.lastTrick={cards:g.trick,w};g.trick=[];g.trickDone=false;g.trickWin=-1;
   if(g.deck.length)for(let k=0;k<n;k++){const q=(w+k)%n;if(g.deck.length)g.hands[q].push(g.deck.pop())}
-  if(g.game==='tute'&&!g.deck.length)g.arrastre=true;
+  if(isTuteG(g)&&!g.deck.length)g.arrastre=true;
   if(g.hands.every(h=>!h.length)){
-    if(g.game==='tute'){g.pts[t]+=10;g.log=`${g.players[w].name} se lleva las diez de últimas.`}
+    if(isTuteG(g)){g.pts[t]+=10;g.log=`${g.players[w].name} se lleva las diez de últimas.`}
     trickEnd(g,null,null);return true;
   }
-  g.turn=w;g.leader=w;g.canSing=g.game==='tute'?w:-1;
+  g.turn=w;g.leader=w;g.canSing=isTuteG(g)?w:-1;
   g.log=`${g.players[w].name} gana la baza${p?` (${p} puntos)`:''} y sale.`;
   return true;
 }
 function trickEnd(g,forced,why){
+  if(g.game==='cabron')return cabronEnd(g,forced,why);
   const T=nTeams(g);let win=forced;
   if(win==null){const mx=Math.max(...g.pts);const ws=g.pts.map((v,i)=>v===mx?i:-1).filter(i=>i>=0);win=ws.length===1?ws[0]:null}
   if(win!=null)g.score[win]++;
@@ -3775,14 +3803,47 @@ function trickEnd(g,forced,why){
   if(win!=null&&g.score[win]>=TARGET[g.game])g.champ=win;
   g.log=g.summary.title+'.';
 }
+/* Tute cabrón: se salvan quien más y quien menos puntos hace; los del medio se llevan una letra de CABRÓN.
+   A dos, se lleva la letra quien hace menos. Con tute, se salva quien lo canta y quien menos lleva. */
+function cabronEnd(g,forced,why){
+  const n=g.players.length,P=g.pts.slice(),mx=Math.max(...P),mn=Math.min(...P),safe=new Set();
+  if(forced!=null){
+    safe.add(forced);
+    if(n>2){const o=P.map((_,i)=>i).filter(i=>i!==forced),m=Math.min(...o.map(i=>P[i]));o.forEach(i=>{if(P[i]===m)safe.add(i)})}
+  }else if(mx===mn)P.forEach((_,i)=>safe.add(i));
+  else if(n===2)P.forEach((v,i)=>{if(v===mx)safe.add(i)});
+  else P.forEach((v,i)=>{if(v===mx||v===mn)safe.add(i)});
+  const lost=[];
+  g.players.forEach((_,i)=>{if(!safe.has(i)){g.score[i]++;lost.push(i)}});
+  g.cabResult={safe:[...safe],lost};
+  const role=i=>forced===i?why:!safe.has(i)?`Se lleva la ${CABRON[Math.min(g.score[i],6)-1]}`:mx===mn?'Todos empatados':(forced==null&&P[i]===mx?'Más puntos':'Menos puntos');
+  const lines=g.players.map((p,i)=>({team:i,name:p.name,detail:`${role(i)} · ${g.taken[i]} cartas`,pts:P[i],win:safe.has(i)}));
+  const names=lost.map(i=>g.players[i].name);
+  const title=lost.length?`Letra para ${names.length>1?names.slice(0,-1).join(', ')+' y '+names[names.length-1]:names[0]}`:'Nadie se lleva letra';
+  const rule=n===2?'A dos, quien hace menos puntos se lleva letra.':'Se salvan quien más y quien menos puntos hace; los del medio se llevan letra.';
+  g.summary={title,lines,unit:'puntos',why:(forced!=null?why+'. ':'')+rule,scoreLabel:'letras'};
+  g.phase='end';g.turn=-1;
+  const done=g.players.map((_,i)=>i).filter(i=>g.score[i]>=TARGET.cabron);
+  if(done.length){
+    g.loser=done;
+    const mnL=Math.min(...g.score),cand=g.score.map((v,i)=>v===mnL?i:-1).filter(i=>i>=0);
+    g.champ=cand.sort((a,b)=>P[b]-P[a])[0];
+  }
+  g.log=g.summary.title+'.';
+}
+/* La máquina canta en el cabrón solo si le interesa ir a por la mayor puntuación */
+function cabWantSing(g,who){
+  const mine=g.pts[who],o=g.pts.filter((_,i)=>i!==who),avg=o.reduce((a,b)=>a+b,0)/o.length;
+  return mine>=avg||mine+20>=Math.max(...o);
+}
 function trickHeur(g){
   const who=g.turn;
-  if(g.game==='tute'&&g.canSing===who&&!g.trick.length){
+  if(isTuteG(g)&&g.canSing===who&&!g.trick.length){
     if(canTute(g,who))return {t:'tute'};
     const s=singable(g,who);if(s.length)return {t:'cantar',s:s[0]};
   }
   const legal=trickLegal(g,who),tr=g.trump,h=g.hands[who];
-  const keepPair=c=>g.game==='tute'&&(R(c)===11||R(c)===12)&&!g.sung[S(c)]&&h.includes(S(c)+(R(c)===11?'12':'11'))?12:0;
+  const keepPair=c=>isTuteG(g)&&(R(c)===11||R(c)===12)&&!g.sung[S(c)]&&h.includes(S(c)+(R(c)===11?'12':'11'))?12:0;
   const cost=c=>pts(c)*3+(S(c)===tr?10+POW[R(c)]:POW[R(c)]*.3)+keepPair(c);
   const cheapest=a=>a.slice().sort((x,y)=>cost(x)-cost(y))[0];
   if(!g.trick.length){
@@ -3980,9 +4041,9 @@ function trickPlayout(g,eps){
 }
 function trickCpu(g){
   const who=g.turn;
-  if(g.game==='tute'&&g.canSing===who&&!g.trick.length){
+  if(isTuteG(g)&&g.canSing===who&&!g.trick.length){
     if(canTute(g,who))return {t:'tute'};
-    const s=singable(g,who);if(s.length)return {t:'cantar',s:s[0]};
+    const s=singable(g,who);if(s.length&&(g.game!=='cabron'||cabWantSing(g,who)))return {t:'cantar',s:s[0]};
   }
   const legal=trickLegal(g,who);
   if(legal.length===1)return {t:'play',c:legal[0]};
@@ -3991,7 +4052,7 @@ function trickCpu(g){
   const pool=[];for(let i=0;i<n;i++)if(i!==who)pool.push(...g.hands[i]);
   const deckRest=viraHidden?g.deck.slice(1):[];
   pool.push(...deckRest);
-  const budget=g.game==='tute'?900:700,samples=Math.max(12,Math.min(60,Math.floor(budget/legal.length)));
+  const budget=isTuteG(g)?900:700,samples=Math.max(12,Math.min(60,Math.floor(budget/legal.length)));
   const score=Object.fromEntries(legal.map(c=>[c,0]));
   for(let s=0;s<samples;s++){
     const sh=shuffle(pool.slice());let k=0;
@@ -4003,7 +4064,11 @@ function trickCpu(g){
       trickAct(x,who,{t:'play',c});
       trickPlayout(x,.12);
       let v;
-      if(x.summary&&x.summary.why){v=x.summary.lines.find(l=>l.win)?.team===myT?150:-150}
+      if(x.game==='cabron'){
+        const r=x.cabResult,P=x.pts,mx=Math.max(...P),mn=Math.min(...P);
+        v=r?(r.safe.includes(who)?100:-100-Math.min(mx-P[who],P[who]-mn)*.6):0;
+      }
+      else if(x.summary&&x.summary.why){v=x.summary.lines.find(l=>l.win)?.team===myT?150:-150}
       else{const mine=x.pts[myT],other=Math.max(...x.pts.filter((_,t)=>t!==myT));v=mine-other+(mine>other?25:mine<other?-25:0)}
       score[c]+=v;
     }
@@ -4270,6 +4335,7 @@ function pokerCpu(g){
 const ENG={
   brisca:{deal:trickDeal,act:trickAct,cpu:trickCpu},
   tute:{deal:trickDeal,act:trickAct,cpu:trickCpu},
+  cabron:{deal:trickDeal,act:trickAct,cpu:trickCpu},
   escoba:{deal:escobaDeal,act:escobaAct,cpu:escobaCpu},
   chinchon:{deal:chinDeal,act:chinAct,cpu:chinCpu},
   poker:{deal:pokerDeal,act:pokerAct,cpu:pokerCpu}
@@ -4375,18 +4441,18 @@ function show(scr){
 }
 
 /* ---------- Menú principal ---------- */
-const ART={poker:['S14','H14','X'],chinchon:['o3','o4','o5'],tute:['c11','c12','X'],brisca:['o1','e3','X'],escoba:['o7','b5','c3']};
+const ART={cabron:['b12','o11','c1'],poker:['S14','H14','X'],chinchon:['o3','o4','o5'],tute:['c11','c12','X'],brisca:['o1','e3','X'],escoba:['o7','b5','c3']};
 const HUBTXT={
   domino:'Las 28 fichas de siempre con el escudo. Partidas a 21 puntos.',
-  poker:GAMES.poker.blurb,chinchon:GAMES.chinchon.blurb,tute:GAMES.tute.blurb,brisca:GAMES.brisca.blurb,escoba:GAMES.escoba.blurb
+  poker:GAMES.poker.blurb,chinchon:GAMES.chinchon.blurb,tute:GAMES.tute.blurb,cabron:GAMES.cabron.blurb,brisca:GAMES.brisca.blurb,escoba:GAMES.escoba.blurb
 };
 let hubU=null;
 function renderHubUser(){const I=window.DeporInvite;const u=I?I.user:null;if(u===hubU&&$('hubUser').innerHTML)return;hubU=u;$('hubUser').innerHTML=I?`<button type="button" class="hubuser" data-upopen="1"><span class="hu1">Jugar con un amigo</span><span class="hu2">${u?'Tú eres @'+esc(u)+' · invita escribiendo su @usuario':'Crea tu usuario e invita escribiendo el suyo'}</span></button>`:''}
 setInterval(()=>{if(VIEW==='hub')renderHubUser()},1000);
 function renderHub(){
-  const tile=(k,name,art,wide)=>`<button type="button" class="tile${wide?' wide':''}" data-open="${k}"><div class="art">${art}</div><div class="txt"><b>${name}</b><span>${HUBTXT[k]}</span><span class="meta">${k==='domino'?'Fichas · 2 a 4':k==='poker'?'Baraja francesa · 2 a 6':'Baraja española · 2 a 4'}</span></div></button>`;
+  const tile=(k,name,art,wide)=>`<button type="button" class="tile${wide?' wide':''}" data-open="${k}"><div class="art">${art}</div><div class="txt"><b>${name}</b><span>${HUBTXT[k]}</span><span class="meta">${k==='domino'?'Fichas · 2 a 4':k==='poker'?'Baraja francesa · 2 a 6':k==='cabron'?'Baraja española · 2 a 5':'Baraja española · 2 a 4'}</span></div></button>`;
   renderHubUser();
-  $('hubGrid').innerHTML=tile('domino','Dominó',domSVG(),true)+['chinchon','tute','brisca','escoba','poker'].map(k=>tile(k,GAMES[k].name,`<div class="fan">${fanHTML(ART[k])}</div>`)).join('');
+  $('hubGrid').innerHTML=tile('domino','Dominó',domSVG(),true)+['chinchon','tute','cabron','brisca','escoba','poker'].map(k=>tile(k,GAMES[k].name,`<div class="fan">${fanHTML(ART[k])}</div>`)).join('');
 }
 function openGame(k){
   if(k==='domino'){leftDomino=false;view('domino');return}
@@ -4404,6 +4470,10 @@ const RULES={
   chinchon:`<p>Se reparten <b>7 cartas</b> a cada jugador y se levanta una al descarte. En tu turno <b>robas</b> (del mazo o la de arriba del descarte) y <b>tiras</b> una.</p>
     <p>Hay que ligar <b>tríos o cuatros</b> del mismo número, o <b>escaleras</b> de tres o más del mismo palo (el 7 enlaza con la sota). Las cartas ligadas salen subrayadas en dorado.</p>
     <p>Puedes <b>cerrar</b> al tirar cuando tienes <b>6 cartas ligadas y solo una suelta</b>. Cada uno suma sus cartas sueltas (figuras valen 10). Cerrar con todo ligado resta <b>10</b>. Quien llegue a <b>101</b> queda eliminado; el último en pie gana. Una escalera de 7 del mismo palo es <b>chinchón</b> y gana la partida de golpe.</p>`,
+  cabron:`<p>Tute <b>cada uno por su cuenta</b>, de 2 a 5 jugadores. Baraja de 40: orden <b>As, 3, Rey, Caballo, Sota, 7, 6, 5, 4, 2</b>. Valen As 11, 3 10, Rey 4, Caballo 3 y Sota 2, y la última baza da <b>10 de últimas</b>.</p>
+    <p>A <b>3</b> se quita el 2 de oros; a <b>3, 4 y 5</b> se reparte todo (13, 10 y 8 cartas) y la última carta marca el triunfo. A <b>2</b> se dan 8 y se roba tras cada baza.</p>
+    <p>Hay <b>arrastre</b>: hay que asistir al palo y <b>montar</b> si puedes; si no tienes palo, <b>fallar</b> con triunfo y montar el triunfo si ya lo hay. Al ganar una baza puedes <b>cantar</b> Rey y Caballo del mismo palo: <b>20</b>, o <b>las 40</b> en el triunfo. Con los cuatro reyes o los cuatro caballos cantas <b>tute</b> y te salvas al momento.</p>
+    <p>Al final de cada ronda <b>se salvan quien más puntos hace y quien menos</b>. <b>Los del medio se llevan una letra</b> de C-A-B-R-Ó-N. A dos jugadores, se lleva la letra quien hace menos. <b>Quien complete CABRÓN, pierde</b>, y gana quien menos letras tenga.</p>`,
   tute:`<p>Baraja de 40. Orden de fuerza: <b>As, 3, Rey, Caballo, Sota, 7, 6, 5, 4, 2</b>. Valen As 11, 3 10, Rey 4, Caballo 3 y Sota 2; la última baza da <b>10 de últimas</b>.</p>
     <p>A <b>2 jugadores</b> se dan 8 cartas y se roba tras cada baza; cuando se acaba el mazo hay <b>arrastre</b>. A <b>3</b> se quita el 2 de oros y se reparte todo; a <b>4</b> se juega por parejas (enfrente) con todo repartido. La última carta repartida marca el triunfo.</p>
     <p>Con arrastre hay que <b>asistir</b> al palo y <b>montar</b> si puedes; si no tienes, <b>fallar</b> con triunfo (y montar el triunfo si ya lo hay). Al ganar una baza puedes <b>cantar</b> Rey y Caballo del mismo palo: <b>20</b>, o <b>40</b> en el triunfo. Los cuatro reyes o caballos son <b>tute</b> y ganan el juego. Cada juego ganado vale <b>1 punto</b>; gana la partida quien llegue a <b>8</b>.</p>`,
@@ -4496,16 +4566,17 @@ const ORDER={left:0,top:1,right:2};
 function scoreOf(t){
   if(G.game==='poker')return `${G.chips[t]} fichas`;
   const v=G.score[t];
-  if(G.game==='brisca'||G.game==='tute')return `${v} pto${v===1?'':'s'}`;
+  if(G.game==='cabron')return v?`Letras: ${letters(v)}`:'Sin letras';
+  if(isTrick(G))return `${v} pto${v===1?'':'s'}`;
   return `${v} pto${v===1?'':'s'}`;
 }
 function renderGame(){
   if(!G)return;
   const n=G.players.length,info=GAMES[G.game];
   $('cTitle').textContent=info.name;
-  $('cSub').textContent=G.game==='poker'?`Mano ${G.round} · ciegas ${G.sb}/${G.bb}${MODE==='online'?` · Mesa ${code}`:''}`:`Ronda ${G.round} · ${G.game==='chinchon'?'fuera al llegar a 101':G.game==='escoba'?'a 21 puntos':'a 8 puntos'}${MODE==='online'?` · Mesa ${code}`:''}`;
+  $('cSub').textContent=G.game==='poker'?`Mano ${G.round} · ciegas ${G.sb}/${G.bb}${MODE==='online'?` · Mesa ${code}`:''}`:`Ronda ${G.round} · ${G.game==='chinchon'?'fuera al llegar a 101':G.game==='escoba'?'a 21 puntos':G.game==='cabron'?'quien complete CABRÓN, pierde':'a 8 puntos'}${MODE==='online'?` · Mesa ${code}`:''}`;
   const myT=me>=0?teamOf(G,me):-1;
-  $('cScore').innerHTML=G.game==='poker'?`<span class="me">Bote: ${pkPot(G)}</span>${G.street>0&&G.phase==='play'?`<span>${['','Flop','Turn','River'][G.street]}</span>`:''}`:Array.from({length:nTeams(G)},(_,t)=>`<span class="${t===myT?'me':''}">${esc(isTeams(G)?(t===myT?'Vosotros':'Ellos'):(t===me?'Tú':G.players[t].name))}: ${G.score[t]}</span>`).join('');
+  $('cScore').innerHTML=G.game==='poker'?`<span class="me">Bote: ${pkPot(G)}</span>${G.street>0&&G.phase==='play'?`<span>${['','Flop','Turn','River'][G.street]}</span>`:''}`:Array.from({length:nTeams(G)},(_,t)=>`<span class="${t===myT?'me':''}">${esc(isTeams(G)?(t===myT?'Vosotros':'Ellos'):(t===me?'Tú':G.players[t].name))}: ${G.game==='cabron'?(letters(G.score[t])||'—'):G.score[t]}</span>`).join('');
   const others=G.players.map((p,i)=>i).filter(i=>i!==me).sort((a,b)=>ORDER[seatPos(a)]-ORDER[seatPos(b)]);
   $('opps').innerHTML=others.map(w=>{
     const p=G.players[w],cnt=(G.hands[w]||[]).length;
@@ -4523,7 +4594,7 @@ function renderGame(){
     }
     return `<div class="seat ${G.turn===w&&G.phase==='play'?'turn':''} ${out?'out':''}">
       <span class="av ${p.cpu?'cpu':''}">${esc(initials(p.name))}</span>
-      <span class="nm">${esc(p.name)}${partner?'<span class="pair">Pareja</span>':''}${awayTag(p)}</span>
+      <span class="nm">${esc(p.name)}${partner?'<span class="pair">Pareja</span>':''}${G.game==='cabron'&&G.score[w]?cabTag(G.score[w]):''}${awayTag(p)}</span>
       <div class="ofan">${out?'<em>Eliminado</em>':Array.from({length:Math.min(cnt,7)},()=>backHTML()).join('')+(cnt?`<em>${cnt}</em>`:'')}${G.game==='escoba'&&G.escobas&&G.escobas[w]?`<em>· ${G.escobas[w]} esc.</em>`:''}</div>
     </div>`}).join('');
   const animate=G.seq!==animSeq;animSeq=G.seq;
@@ -4566,9 +4637,9 @@ function pokerFelt(animate){
 function feltHTML(animate){
   if(G.game==='poker')return pokerFelt(animate);
   const flyAttr=(p,c)=>{if(!animate||!G.last||G.last.c!==c||G.last.p!==p)return {cls:'',st:''};const [x,y]=FLY[seatPos(p)];return {cls:'fly',st:`--fx:${x};--fy:${y}`}};
-  if(G.game==='brisca'||G.game==='tute'){
+  if(isTrick(G)){
     const deck=G.deck.length?`<div class="stack"><div class="deckbox">${cardHTML(G.vira)}${backHTML()}<span class="cnt">${G.deck.length}</span></div></div>`:'';
-    const chips=`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span>${!G.deck.length?`<span class="trump" style="padding-right:5px">Triunfo ${cardHTML(G.vira,{attrs:'style="--cw:20px;border-radius:3px"'})}</span>`:''}${G.arrastre&&G.game==='tute'?'<span class="chip">Arrastre</span>':''}`;
+    const chips=`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span>${!G.deck.length?`<span class="trump" style="padding-right:5px">Triunfo ${cardHTML(G.vira,{attrs:'style="--cw:20px;border-radius:3px"'})}</span>`:''}${G.arrastre&&isTuteG(G)?'<span class="chip">Arrastre</span>':''}`;
     let slots='';
     if(G.trick.length)slots=G.trick.map(t=>{const f=flyAttr(t.p,t.c);return `<div class="tslot ${G.trickDone&&t.p===G.trickWin?'win':''}">${cardHTML(t.c,{cls:f.cls,attrs:`style="${f.st}"`})}<span>${label(t.p)}</span></div>`}).join('');
     else if(G.phase==='play')slots=`<p class="hint">${G.turn===me?'Sales tú. Elige una carta.':`Sale ${label(G.turn)}.`}</p>`;
@@ -4598,7 +4669,7 @@ function feltHTML(animate){
 }
 function playableSet(myTurn){
   if(!myTurn||me<0||G.game==='poker')return new Set();
-  if(G.game==='brisca'||G.game==='tute')return G.trickDone?new Set():new Set(trickLegal(G,me));
+  if(isTrick(G))return G.trickDone?new Set():new Set(trickLegal(G,me));
   if(G.game==='escoba')return new Set(G.hands[me]);
   if(G.step==='discard')return new Set(G.hands[me].filter(c=>c!==G.took||G.hands[me].length===1));
   return new Set();
@@ -4621,7 +4692,11 @@ function renderHand(myTurn){
 }
 /* Orden de la mano: por palos y de mayor a menor; el jugador puede moverlas manteniendo pulsado */
 let handOrder=null,prevHand=null,fresh=new Set();
-const defSort=h=>h.slice().sort((a,b)=>SUITS.indexOf(S(a))-SUITS.indexOf(S(b))||R(b)-R(a));
+/* En los juegos de bazas: triunfo primero, luego cada palo, y dentro del palo de mayor a menor (As, 3, Rey, Caballo, Sota, 7…2) */
+const defSort=h=>{
+  if(G&&isTrick(G)){const so=x=>S(x)===G.trump?-1:SUITS.indexOf(S(x));return h.slice().sort((a,b)=>so(a)-so(b)||(POW[R(b)]||0)-(POW[R(a)]||0))}
+  return h.slice().sort((a,b)=>SUITS.indexOf(S(a))-SUITS.indexOf(S(b))||R(b)-R(a));
+};
 function orderedHand(h){
   if(!handOrder)return defSort(h);
   const keep=handOrder.filter(c=>h.includes(c)),extra=defSort(h.filter(c=>!keep.includes(c)));
@@ -4688,12 +4763,12 @@ function renderActs(myTurn){
     if(MODE==='online'&&isHost()&&G.phase==='play'&&G.turn>=0&&G.turn!==me&&!G.players[G.turn].cpu)html+=`<button class="btn alt" type="button" data-act="takeover">¿${esc(G.players[G.turn].name)} no está? Que juegue la CPU</button>`;
     box.innerHTML=html;return}
   if(G.phase==='play'&&me>=0){
-    if(G.game==='tute'){
+    if(isTuteG(G)){
       const k=canTute(G,me);if(k)html+=`<button class="btn" type="button" data-act="tute">¡Tute de ${k}!</button>`;
       singable(G,me).forEach(s=>html+=`<button class="btn" type="button" data-cantar="${s}">Cantar las ${s===G.trump?40:20} en ${SUIT_NAME[s]}</button>`);
     }
     if(sel&&myTurn){
-      if(G.game==='brisca'||G.game==='tute')html+=`<button class="btn" type="button" data-act="play">Echar el ${cardName(sel)}</button>`;
+      if(isTrick(G))html+=`<button class="btn" type="button" data-act="play">Echar el ${cardName(sel)}</button>`;
       else if(G.game==='escoba'){
         const take=[...tPick].filter(c=>G.table.includes(c)),tot=take.reduce((s,c)=>s+eVal(c),0)+eVal(sel);
         const ok=take.length&&tot===15,escoba=ok&&take.length===G.table.length;
@@ -4721,7 +4796,7 @@ function tapCard(c){
   if(!G||me<0||G.turn!==me||G.phase!=='play')return;
   if(!playableSet(true).has(c))return;
   if(sel===c){
-    if(G.game==='brisca'||G.game==='tute')return move({t:'play',c});
+    if(isTrick(G))return move({t:'play',c});
     if(G.game==='chinchon')return move({t:'discard',c,close:false});
     return;
   }
@@ -4735,7 +4810,7 @@ function showSummary(){
     const tot=G.score[l.team];
     const rv=G.reveal?G.reveal.find(r=>r.p===l.team):l.cards?{melds:[l.cards],loose:[]}:null;
     const rev=rv?`<div class="reveal">${rv.melds.map(m=>`<div class="grp">${m.map(c=>cardHTML(c)).join('')}</div>`).join('')}${rv.loose.length?`<div class="grp lo">${rv.loose.map(c=>cardHTML(c)).join('')}</div>`:''}</div>`:'';
-    const totTxt=G.game==='poker'?`Fichas: ${G.chips[l.team]}${G.chips[l.team]===0?' · eliminado':''}`:G.game==='chinchon'?`Total: ${tot}${G.out[l.team]?' · eliminado':''}`:G.game==='escoba'?`Total: ${tot}`:`Llevan ${tot} punto${tot===1?'':'s'}`;
+    const totTxt=G.game==='poker'?`Fichas: ${G.chips[l.team]}${G.chips[l.team]===0?' · eliminado':''}`:G.game==='chinchon'?`Total: ${tot}${G.out[l.team]?' · eliminado':''}`:G.game==='escoba'?`Total: ${tot}`:G.game==='cabron'?(tot?`Letras: ${letters(tot)}${tot>=6?' · ¡CABRÓN!':''}`:'Sin letras'):`Llevan ${tot} punto${tot===1?'':'s'}`;
     return `<div class="sumrow ${l.win?'win':''}"><b>${esc(l.name)}</b><span>${esc(l.detail)}</span><div class="p">${s.plus&&l.pts>0?'+':''}${l.pts}</div><div class="tot">${totTxt}</div>${rev}</div>`;
   }).join('');
   const champ=G.champ!=null;
@@ -4743,7 +4818,43 @@ function showSummary(){
     <div class="actions">${champ?`<button class="btn big" type="button" data-act="seechamp">Ver al campeón</button>`:`<button class="btn big" type="button" data-act="next">${G.game==='poker'?'Siguiente mano':'Siguiente ronda'}</button>`}</div>`;
   $('roundBox').hidden=false;
 }
+function cabTag(n){return `<span class="cabl" title="Letras: ${letters(n)}">${[...letters(n)].map(ch=>`<i class="on">${ch}</i>`).join('')}</span>`}
+let cabT=0,actxC=null;
+function cabSound(){
+  try{actxC=actxC||new (window.AudioContext||window.webkitAudioContext)();const a=actxC,t=a.currentTime;
+    [[392,0],[370,.38],[349,.76],[330,1.14]].forEach(([f,d],k)=>{const o=a.createOscillator(),g=a.createGain(),l=k===3?1.3:.34;o.type='sawtooth';o.frequency.setValueAtTime(f,t+d);if(k===3)o.frequency.linearRampToValueAtTime(f*.7,t+d+l);
+      const lfo=a.createOscillator(),lg=a.createGain();lfo.frequency.value=k===3?7:0;lg.gain.value=k===3?9:0;lfo.connect(lg).connect(o.frequency);lfo.start(t+d);lfo.stop(t+d+l);
+      g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.16,t+d+.04);g.gain.exponentialRampToValueAtTime(.0001,t+d+l);o.connect(g).connect(a.destination);o.start(t+d);o.stop(t+d+l+.05)})}catch(e){}
+}
+function cabRain(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const cv=$('confetti'),x=cv.getContext('2d');cv.hidden=false;cv.width=innerWidth;cv.height=innerHeight;
+  const cols=['#ff3d7f','#ffe14d','#3dff9e','#4dc3ff','#b84dff','#ff8a3d'];
+  const P=Array.from({length:90},(_,i)=>({x:Math.random()*cv.width,y:-40-Math.random()*cv.height,v:1.5+Math.random()*4,r:Math.random()*6.28,vr:(Math.random()-.5)*.25,s:18+Math.random()*30,ch:CABRON[i%6],c:cols[rnd(cols.length)]}));
+  const t0=performance.now();cancelAnimationFrame(cabT);
+  (function f(t){x.clearRect(0,0,cv.width,cv.height);
+    P.forEach(p=>{p.y+=p.v;p.x+=Math.sin((p.y+t/4)/40)*1.6;p.r+=p.vr;if(p.y>cv.height+40&&t-t0<6500){p.y=-40;p.x=Math.random()*cv.width}
+      x.save();x.translate(p.x,p.y);x.rotate(p.r);x.font=`900 ${p.s}px Unbounded,Arial Black,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.lineWidth=4;x.strokeStyle='#120c2e';x.strokeText(p.ch,0,0);x.fillStyle=p.c;x.fillText(p.ch,0,0);x.restore()});
+    if(t-t0<8000)cabT=requestAnimationFrame(f);else{x.clearRect(0,0,cv.width,cv.height);cv.hidden=true}})(t0);
+}
+const GOAT='<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M38 30C26 18 14 22 10 32c10-4 18-2 24 6M82 30c12-12 24-8 28 2-10-4-18-2-24 6" fill="none" stroke="#e8d7b0" stroke-width="7" stroke-linecap="round"/><ellipse cx="60" cy="58" rx="27" ry="30" fill="#f4eddc" stroke="#3b2a12" stroke-width="3"/><path d="M33 50L16 44l14 14M87 50l17-6-14 14" fill="#f4eddc" stroke="#3b2a12" stroke-width="3" stroke-linejoin="round"/><ellipse cx="49" cy="52" rx="5" ry="6" fill="#fff" stroke="#3b2a12" stroke-width="2"/><ellipse cx="71" cy="52" rx="5" ry="6" fill="#fff" stroke="#3b2a12" stroke-width="2"/><rect x="45" y="50" width="8" height="3" fill="#3b2a12"/><rect x="67" y="50" width="8" height="3" fill="#3b2a12"/><ellipse cx="60" cy="74" rx="12" ry="9" fill="#e9c9b0" stroke="#3b2a12" stroke-width="2.5"/><circle cx="56" cy="73" r="2" fill="#3b2a12"/><circle cx="64" cy="73" r="2" fill="#3b2a12"/><path d="M53 86q7 6 14 0" fill="none" stroke="#3b2a12" stroke-width="2.5" stroke-linecap="round"/><path d="M55 88q5 22 5 24q0-2 5-24" fill="#e8d7b0" stroke="#3b2a12" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+function showCabron(){
+  const L=G.loser||[],t=G.champ,meLost=L.includes(me);
+  const names=L.map(i=>G.players[i].name).join(' y ');
+  $('roundBox').hidden=true;
+  $('champCard').classList.add('cab');
+  $('champCard').innerHTML=`<div class="cabrays" aria-hidden="true"></div><div class="goat">${GOAT}</div><div class="tag">${GAMES.cabron.name}</div>
+    <h2 id="champTitle" class="cabtitle">${[...'¡'+CABRON+'!'].map((ch,i)=>`<span style="--i:${i}">${ch}</span>`).join('')}</h2>
+    <p class="cabname">${meLost?'¡Eres tú! ':''}${esc(names)}</p>
+    <p class="cabwin">Gana la partida <b>${esc(G.players[t].name)}</b>, con ${G.score[t]?letters(G.score[t]):'ninguna letra'}.</p>
+    <div class="actions" style="width:100%"><button class="btn" type="button" data-act="rematch">La revancha</button><button class="btn alt" type="button" data-act="menu">Volver al menú</button></div>`;
+  $('champBox').hidden=false;$('champBox').classList.add('cabshake');setTimeout(()=>$('champBox').classList.remove('cabshake'),1400);
+  try{navigator.vibrate&&navigator.vibrate([90,60,90,60,90,60,400])}catch(e){}
+  cabSound();cabRain();
+}
 function showChamp(){
+  if(G.game==='cabron'&&G.loser)return showCabron();
+  $('champCard').classList.remove('cab');
   const t=G.champ,mineT=me>=0&&teamOf(G,me)===t;
   const c=isTeams(G)?{title:mineT?'¡Habéis ganado!':'Ganan la partida',name:teamName(G,t)}:{title:mineT?'¡Eres el campeón!':'Gana la partida',name:G.players[t].name};
   $('roundBox').hidden=true;
