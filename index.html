@@ -3447,6 +3447,17 @@ details.rules b{color:var(--ink)}
 .trickrow .tslot > span{font-size:11.5px;font-weight:800;color:var(--muted);max-width:82px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(0,0,0,.25);padding:0 7px;border-radius:999px}
 .trickrow .tslot.win .card{box-shadow:0 0 0 3px var(--brass),0 0 22px rgba(226,171,69,.7),0 6px 14px rgba(0,0,0,.45);transform:translateY(-6px)}
 .trickrow .tslot.win > span{color:#10225e;background:var(--brass)}
+/* Baza hecha: se queda un par de segundos y se ve claro quién se la lleva */
+.trickrow{position:relative}
+.trickrow.done .tslot:not(.win){opacity:.4;filter:saturate(.4);transition:opacity .35s,filter .35s}
+.trickrow.done .tslot.win{position:relative;z-index:2}
+.trickrow.done .tslot.win .card{animation:bzpop .5s cubic-bezier(.3,1.6,.5,1) both,bzglow 1s ease-in-out .5s infinite alternate}
+.trickrow.done .tslot.win > span{animation:bzpop .5s cubic-bezier(.3,1.6,.5,1) both;font-size:13px}
+@keyframes bzpop{0%{transform:scale(1)}100%{transform:translateY(-8px) scale(1.18)}}
+@keyframes bzglow{0%{box-shadow:0 0 0 3px var(--brass),0 0 14px rgba(226,171,69,.6),0 6px 14px rgba(0,0,0,.45);transform:translateY(-8px) scale(1.18)}100%{box-shadow:0 0 0 4px #ffe08a,0 0 34px 6px rgba(255,214,102,.95),0 6px 14px rgba(0,0,0,.45);transform:translateY(-8px) scale(1.18)}}
+.bzwin{position:absolute;left:50%;top:-6px;transform:translate(-50%,-100%);z-index:3;white-space:nowrap;font:800 15px var(--display,inherit);color:#10225e;background:linear-gradient(180deg,#ffe08a,var(--brass));padding:6px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 0 2px rgba(255,255,255,.35);animation:bzban .45s cubic-bezier(.3,1.6,.5,1) both}
+.bzwin b{font-weight:900}
+@keyframes bzban{0%{opacity:0;transform:translate(-50%,-60%) scale(.6)}100%{opacity:1;transform:translate(-50%,-100%) scale(1)}}
 .mesa.pk{overflow:visible!important;padding:0;align-content:stretch;min-height:300px;border-radius:50%/44%}
 .mesa.pk::after{border-radius:50%/44%}
 .pkring{position:absolute;inset:0;pointer-events:none;z-index:3}
@@ -3575,6 +3586,7 @@ button.pile.go .back,button.pile.go .card{box-shadow:0 0 0 3px var(--brass),0 0 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* Tute cabrón: letras y la pantalla del que pierde */
+.tnt{font-size:.85em;opacity:.85;white-space:nowrap}
 .cabl{display:inline-flex;gap:1px;margin-left:6px;vertical-align:middle}
 .cabl i{font-style:normal;font:800 9px var(--display,sans-serif);width:11px;height:14px;line-height:14px;text-align:center;border-radius:3px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.35)}
 .cabl i.on{background:#ff4d6d;color:#fff;box-shadow:0 0 6px rgba(255,77,109,.7)}
@@ -4570,7 +4582,7 @@ function schedule(){
   if(!G||G.champ!=null||G.phase!=='play')return;
   const seq=G.seq,host=isHost();
   if(G.trickDone){
-    timer=setTimeout(()=>act(g=>g.seq===seq&&applyAction(g,-1,{t:'resolve'})?g:null,true),host?1600:4800);
+    timer=setTimeout(()=>act(g=>g.seq===seq&&applyAction(g,-1,{t:'resolve'})?g:null,true),host?2600:5200);
     return;
   }
   const p=G.players[G.turn];
@@ -4628,7 +4640,7 @@ function renderGame(){
     return `<div class="seat ${G.turn===w&&G.phase==='play'?'turn':''} ${out?'out':''}">
       <span class="av ${p.cpu?'cpu':''}">${esc(initials(p.name))}</span>
       <span class="nm">${esc(p.name)}${partner?'<span class="pair">Pareja</span>':''}${G.game==='cabron'&&G.score[w]?cabTag(G.score[w]):''}${awayTag(p)}</span>
-      <div class="ofan">${out?'<em>Eliminado</em>':Array.from({length:Math.min(cnt,7)},()=>backHTML()).join('')+(cnt?`<em>${cnt}</em>`:'')}${G.game==='escoba'&&G.escobas&&G.escobas[w]?`<em>· ${G.escobas[w]} esc.</em>`:''}</div>
+      <div class="ofan">${out?'<em>Eliminado</em>':Array.from({length:Math.min(cnt,7)},()=>backHTML()).join('')+(cnt&&G.game!=='cabron'?`<em>${cnt}</em>`:'')}${G.game==='escoba'&&G.escobas&&G.escobas[w]?`<em>· ${G.escobas[w]} esc.</em>`:''}${G.game==='cabron'&&G.pts?`<em class="tnt">${G.pts[w]} tantos</em>`:''}</div>
     </div>`}).join('');
   const animate=G.seq!==animSeq;animSeq=G.seq;
   $('felt').className='mesa'+(G.game==='poker'?' pk':'');$('scrGame').classList.toggle('pkmode',G.game==='poker');
@@ -4640,7 +4652,7 @@ function renderGame(){
     const mine=G.game==='chinchon'&&G.hands[me]?solve(G.hands[me],true):null;
     const pkInfo=G.game==='poker'&&G.hands[me]&&G.hands[me].length?`<span>· ${G.board.length?handLabel(evalHand([...G.hands[me],...G.board])):'Tus cartas'}</span>${G.bet[me]?`<span>· apuestas ${G.bet[me]}</span>`:''}${me===G.dealer?'<span class="pill" style="background:#fff">D</span>':''}`:'';
     $('meBar').className='mebar'+(myTurn?' turn':'');
-    $('meBar').innerHTML=`<span class="av">${esc(initials(p.name))}</span><b>${esc(p.name)}</b><span>${scoreOf(teamOf(G,me))}${isTeams(G)?' en pareja':''}</span>${G.game==='escoba'&&G.escobas[me]?`<span>· ${G.escobas[me]} escoba${G.escobas[me]>1?'s':''}</span>`:''}${mine&&!G.out[me]?`<span>· ${mine.loose.length} suelta${mine.loose.length===1?'':'s'}</span>`:''}${pkInfo}${myTurn?'<span class="pill">Tu turno</span>':''}`;
+    $('meBar').innerHTML=`<span class="av">${esc(initials(p.name))}</span><b>${esc(p.name)}</b><span>${scoreOf(teamOf(G,me))}${isTeams(G)?' en pareja':''}</span>${G.game==='cabron'&&G.pts?`<span class="tnt">· ${G.pts[me]} tantos</span>`:''}${G.game==='escoba'&&G.escobas[me]?`<span>· ${G.escobas[me]} escoba${G.escobas[me]>1?'s':''}</span>`:''}${mine&&!G.out[me]?`<span>· ${mine.loose.length} suelta${mine.loose.length===1?'':'s'}</span>`:''}${pkInfo}${myTurn?'<span class="pill">Tu turno</span>':''}`;
   }else $('meBar').innerHTML='<span>Estás mirando esta partida.</span>';
   renderHand(myTurn);
   renderActs(myTurn);
@@ -4672,11 +4684,12 @@ function feltHTML(animate){
   const flyAttr=(p,c)=>{if(!animate||!G.last||G.last.c!==c||G.last.p!==p)return {cls:'',st:''};const [x,y]=FLY[seatPos(p)];return {cls:'fly',st:`--fx:${x};--fy:${y}`}};
   if(isTrick(G)){
     const deck=G.deck.length?`<div class="stack"><div class="deckbox">${G.game==='cabron'?'':cardHTML(G.vira)}${backHTML()}<span class="cnt">${G.deck.length}</span></div></div>`:'';
-    const chips=G.game==='cabron'?(G.trump?`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span><span class="chip">Lo cantó ${label(G.trumpBy)}</span>`:'<span class="trump">Sin triunfo</span><span class="chip">El primer cante de 40 lo marca</span>')+(G.cantes.length>1?`<span class="chip">Cantes: ${G.cantes.length}</span>`:'')+(G.arrastre?'<span class="chip">Arrastre</span>':''):`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span>${!G.deck.length?`<span class="trump" style="padding-right:5px">Triunfo ${cardHTML(G.vira,{attrs:'style="--cw:20px;border-radius:3px"'})}</span>`:''}${G.arrastre&&isTuteG(G)?'<span class="chip">Arrastre</span>':''}`;
+    const chips=G.game==='cabron'?(G.trump?`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span><span class="chip">${G.trumpBy===me?'Lo cantaste tú':`Lo cantó ${esc(G.players[G.trumpBy].name)}`}</span>`:'<span class="trump">Sin triunfo</span><span class="chip">El primer cante de 40 lo marca</span>')+(G.cantes.length>1?`<span class="chip">Cantes: ${G.cantes.length}</span>`:'')+(G.arrastre?'<span class="chip">Arrastre</span>':''):`<span class="trump">${ICON[G.trump]}Triunfa ${SUIT_NAME[G.trump]}</span>${!G.deck.length?`<span class="trump" style="padding-right:5px">Triunfo ${cardHTML(G.vira,{attrs:'style="--cw:20px;border-radius:3px"'})}</span>`:''}${G.arrastre&&isTuteG(G)?'<span class="chip">Arrastre</span>':''}`;
     let slots='';
     if(G.trick.length)slots=G.trick.map(t=>{const f=flyAttr(t.p,t.c);return `<div class="tslot ${G.trickDone&&t.p===G.trickWin?'win':''}">${cardHTML(t.c,{cls:f.cls,attrs:`style="${f.st}"`})}<span>${label(t.p)}</span></div>`}).join('');
     else if(G.phase==='play')slots=`<p class="hint">${G.turn===me?'Sales tú. Elige una carta.':`Sale ${label(G.turn)}.`}</p>`;
-    return `<div class="feltrow">${deck}<div class="chips">${chips}</div></div><div class="trickrow">${slots}</div>`;
+    const wb=G.trickDone&&G.trickWin>=0?`<div class="bzwin" role="status">${G.trickWin===me?'¡Te la llevas tú!':`Se la lleva <b>${esc(G.players[G.trickWin].name)}</b>`}</div>`:'';
+    return `<div class="feltrow">${deck}<div class="chips">${chips}</div></div><div class="trickrow ${G.trickDone?'done':''}">${slots}${wb}</div>`;
   }
   if(G.game==='escoba'){
     const myT=me>=0&&G.turn===me&&G.phase==='play';
