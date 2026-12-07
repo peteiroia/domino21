@@ -1629,7 +1629,7 @@ const AI_A=AI_T.map(t=>t[0]),AI_B=AI_T.map(t=>t[1]),AI_P=AI_T.map(t=>t[0]+t[1]);
 const aiNow=()=>(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
 let aiSeed=(Date.now()^0x9e3779b9)>>>0;
 const aiRnd=()=>{aiSeed^=aiSeed<<13;aiSeed>>>=0;aiSeed^=aiSeed>>>17;aiSeed^=aiSeed<<5;aiSeed>>>=0;return aiSeed/4294967296};
-const AI_MS=260,AI_MIN=60,AI_MAX=3000;
+const AI_MS=260,AI_MIN=60,AI_MAX=3000,AI_PLY2=false;
 
 /* Lo que se sabe de cada jugador: en lk[i][x] cuántas fichas con el número x puede tener como mucho
    (0 si pasó o robó con ese número en la mesa y no ha robado desde entonces). -1 = no se sabe nada */
@@ -1733,6 +1733,25 @@ function aiValue(g,w,res){
   return v;
 }
 
+/* El rival que juega después: se prueban todas sus respuestas posibles y se supone que elige la que peor me viene */
+function aiReply(g,w,H,pool,L,R,nx,n,pairs){
+  const h=H[nx],reps=[];
+  for(let k=0;k<h.length;k++){const t=h[k],a=AI_A[t],b=AI_B[t];
+    if(a===L||b===L)reps.push([k,0]);
+    if((a===R||b===R)&&!(L===R))reps.push([k,1]);}
+  if(!reps.length)return aiValue(g,w,aiRoll(H.map(x=>x.slice()),pool.slice(),L,R,nx,0,n,pairs));
+  let worst=1e9;
+  for(const [k,s] of reps){
+    const H2=H.map(x=>x.slice()),h2=H2[nx],t=h2[k],a=AI_A[t],b=AI_B[t];let nL=L,nR=R;
+    if(s){nR=a===R?b:a}else{nL=a===L?b:a}
+    h2[k]=h2[h2.length-1];h2.pop();
+    let v;
+    if(!h2.length){let tot=0;for(const x of H2)for(const u of x)tot+=AI_P[u];v=aiValue(g,w,[nx,tot])}
+    else v=aiValue(g,w,aiRoll(H2,pool.slice(),nL,nR,(nx+1)%n,0,n,pairs));
+    if(v<worst)worst=v;
+  }
+  return worst;
+}
 function cpuChoose(g,w){
   const hand=g.hands[w],n=g.players.length,pairs=isPairs(g);
   const moves=[];
@@ -1760,11 +1779,15 @@ function cpuChoose(g,w){
   const cand=moves.map(m=>{const id=AI_ID(m.t[0],m.t[1]);let L,R;
     if(!e0){L=m.t[0];R=m.t[1]}else if(m.side==='L'){L=m.t[0]===e0.L?m.t[1]:m.t[0];R=e0.R}else{L=e0.L;R=m.t[0]===e0.R?m.t[1]:m.t[0]}
     return {k:myH.indexOf(id),L,R}});
-  while(it<AI_MAX&&(it<AI_MIN||aiNow()-t0<AI_MS)){
+  // Momento crítico: a algún rival le quedan pocas fichas. Se piensa más y se mira también su respuesta.
+  const crit=g.players.some((_,p)=>p!==w&&!sameTeam(g,p,w)&&g.hands[p].length<=3);
+  const ms=crit?AI_MS*2.2:AI_MS,mn=crit?AI_MIN*2:AI_MIN,mx=crit?AI_MAX*3:AI_MAX,nx=(w+1)%n,nxOpp=!sameTeam(g,nx,w);
+  while(it<mx&&(it<mn||aiNow()-t0<ms)){
     if(!aiSample(unk,counts,caps,order,smp))break;
     for(let c=0;c<cand.length;c++){
       const H=[];for(let p=0;p<n;p++)H.push(p===w?myH.slice():smp[p].slice());
       const h=H[w];h.splice(cand[c].k,1);
+      if(crit&&AI_PLY2&&nxOpp){sum[c]+=aiReply(g,w,H,smp.pool,cand[c].L,cand[c].R,nx,n,pairs);continue}
       const res=aiRoll(H,smp.pool.slice(),cand[c].L,cand[c].R,(w+1)%n,0,n,pairs);
       sum[c]+=aiValue(g,w,res);
     }
