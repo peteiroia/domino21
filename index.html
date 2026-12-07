@@ -1674,6 +1674,11 @@ function aiPolicy(H,p,L,R,n,pairs,pool){
       let sc=AI_P[t]+(a===b?3:0)+aiRnd()*1.5;
       let m=0;for(let q=0;q<h.length;q++){if(q===k)continue;const u=h[q];if(AI_A[u]===nL||AI_B[u]===nL||AI_A[u]===nR||AI_B[u]===nR)m++}
       sc+=m*1.6;if(!m&&h.length>1)sc-=4;
+      if(aiDead(H,pool,nL,nR,p,k)){
+        const r=aiCloseRes(H,pool,p,k,nx,n,pairs);
+        sc+=r[0]<0?-30:(pairs?(r[0]%2===p%2):r[0]===p)?200+r[1]:-200;
+        if(sc>bs){bs=sc;best=k;bSide=s}continue;
+      }
       let can=false;for(let q=0;q<hn.length;q++){const u=hn[q];if(AI_A[u]===nL||AI_B[u]===nL||AI_A[u]===nR||AI_B[u]===nR){can=true;break}}
       if(!can)sc+=nxMate?-4:(pool.length?1.5:4.5);
       if(sc>bs){bs=sc;best=k;bSide=s}
@@ -1682,6 +1687,18 @@ function aiPolicy(H,p,L,R,n,pairs,pool){
   return best<0?null:[best,bSide];
 }
 
+/* ¿Queda alguna ficha (en manos o en el montón) con nL o nR, sin contar la que se juega (mano p, posición k)? */
+function aiDead(H,pool,nL,nR,p,k){
+  for(let i=0;i<H.length;i++){const h=H[i];for(let q=0;q<h.length;q++){if(i===p&&q===k)continue;const u=h[q];if(AI_A[u]===nL||AI_B[u]===nL||AI_A[u]===nR||AI_B[u]===nR)return false}}
+  for(const u of pool)if(AI_A[u]===nL||AI_B[u]===nL||AI_A[u]===nR||AI_B[u]===nR)return false;
+  return true;
+}
+/* Resultado si se cierra: el siguiente roba todo el montón y gana quien (o la pareja que) menos puntos tenga */
+function aiCloseRes(H,pool,p,k,nx,n,pairs){
+  const C=H.map((h,i)=>i===p?h.filter((_,q)=>q!==k):i===nx?h.concat(pool):h);
+  if(nx===p)C[p]=C[p].concat(pool);
+  return aiBlocked(C,n,pairs);
+}
 /* Juega la ronda hasta el final. Devuelve [ganador o -1, puntos de todas las manos] */
 function aiRoll(H,pool,L,R,turn,passes,n,pairs){
   let p=turn,guard=0;
@@ -1753,7 +1770,21 @@ function cpuChoose(g,w){
     }
     it++;
   }
-  let bi=0;for(let c=1;c<moves.length;c++)if(sum[c]>sum[bi])bi=c;
+  // Cierres seguros: si con esa ficha ya no queda ninguna de esos números fuera de la mesa (ni en mi mano),
+  // se cuentan los puntos: 168 en total, menos los de la mesa, menos los míos = los del rival.
+  for(let c=0;c<cand.length;c++){
+    const {L,R,k}=cand[c],rest=myH.filter((_,q)=>q!==k),hit=u=>AI_A[u]===L||AI_B[u]===L||AI_A[u]===R||AI_B[u]===R;
+    if(unk.some(hit)||rest.some(hit))continue;
+    cand[c].closes=true;
+    if(n!==2)continue;                       // con más jugadores no se sabe cómo están repartidas: lo deciden las simulaciones (que cuentan igual)
+    const mine=rest.reduce((a,u)=>a+AI_P[u],0),theirs=unk.reduce((a,u)=>a+AI_P[u],0);
+    const res=mine<theirs?[w,mine+theirs]:mine>theirs?[(w+1)%2,mine+theirs]:[-1,mine+theirs];
+    cand[c].exact=aiValue(g,w,res);sum[c]=cand[c].exact*Math.max(it,1);
+  }
+  const won=cand.map((c,i)=>i).filter(i=>cand[i].exact>0);
+  if(won.length){won.sort((a,b)=>cand[b].exact-cand[a].exact);return moves[won[0]]}  // cierre ganado: se cierra
+  let bi=-1;for(let c=0;c<moves.length;c++){if(cand[c].exact!=null&&cand[c].exact<=0&&cand.some(x=>!x.closes))continue;if(bi<0||sum[c]>sum[bi])bi=c}
+  if(bi<0){bi=0;for(let c=1;c<moves.length;c++)if(sum[c]>sum[bi])bi=c}
   return moves[bi];
 }
 function cpuPlay(g){
